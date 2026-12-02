@@ -1,0 +1,35 @@
+# name: test/sql/hudi_cow.test
+# description: Snapshot reads of copy-on-write Hudi tables
+# group: [hudi]
+
+require parquet
+
+require hudi
+
+query IIIII
+SELECT id, name, val, ts, region FROM hudi_scan('data/hudi/v8/cow_part') ORDER BY id
+----
+3	upd3	30.0	2	eu
+4	upd4	40.0	2	us
+5	upd5	50.0	2	eu
+6	name6	6.0	1	us
+7	name7	7.0	1	eu
+8	name8	8.0	1	us
+9	name9	9.0	1	eu
+10	name10	10.0	1	us
+11	new11	11.0	2	eu
+
+query I
+SELECT count(*) FROM hudi_scan('data/hudi/v8/cow_flat')
+----
+9
+
+query I
+SELECT count(*) FROM hudi_timeline('data/hudi/v8/cow_part') WHERE state = 'COMPLETED'
+----
+3
+
+statement error
+SELECT * FROM hudi_scan('data/hudi/v8/does_not_exist')
+----
+Not a Hudi table
