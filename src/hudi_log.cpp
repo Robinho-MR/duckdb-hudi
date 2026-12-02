@@ -125,13 +125,19 @@ struct LogRow {
 
 struct HudiLogBindData : public TableFunctionData {
 	idx_t value_columns = 0;
-	vector<LogRow> rows;
+	vector<string> files;
+	string schema_json;
+	unordered_set<string> valid_instants;
+	string ordering_field;
+	bool commit_time_ordering = false;
+	string as_of;
 };
 
 struct HudiLogState : public GlobalTableFunctionState {
 	mutex lock;
 	idx_t offset = 0;
 	vector<column_t> column_ids;
+	vector<LogRow> rows;
 };
 
 Value DecodeOrderingWrapper(AvroDecoder &dec, bool &forced) {
@@ -480,27 +486,21 @@ unique_ptr<FunctionData> HudiLogBind(ClientContext &context, TableFunctionBindIn
 		files.push_back(f.ToString());
 	}
 	auto schema = AvroSchema::Parse(input.inputs[1].ToString());
-	unordered_set<string> valid;
+	result->files = std::move(files);
+	result->schema_json = input.inputs[1].ToString();
 	for (auto &i : ListValue::GetChildren(input.inputs[2])) {
-		valid.insert(i.ToString());
+		result->valid_instants.insert(i.ToString());
 	}
-	auto ordering_field = input.inputs[3].IsNull() ? string() : input.inputs[3].ToString();
-	auto commit_time = input.inputs[4].GetValue<bool>();
-	string as_of;
+	result->ordering_field = input.inputs[3].IsNull() ? string() : input.inputs[3].ToString();
+	result->commit_time_ordering = input.inputs[4].GetValue<bool>();
 	auto as_of_param = input.named_parameters.find("as_of");
 	if (as_of_param != input.named_parameters.end() && !as_of_param->second.IsNull()) {
-		as_of = as_of_param->second.ToString();
+		result->as_of = as_of_param->second.ToString();
 	}
-	LogMerger merger(context, *schema, ordering_field, commit_time, valid, as_of);
-	for (auto &file : files) {
-		auto content = HudiTable::ReadFile(context, file);
-		merger.ProcessFile(content, file);
-	}
-	result->rows = merger.Finish();
 	result->value_columns = schema->fields.size();
 	for (idx_t i = 0; i < schema->fields.size(); i++) {
 		names.emplace_back(schema->fields[i].name);
-		return_types.push_back(merger.Types()[i]);
+		return_types.push_back(schema->fields[i].schema->ToLogicalType());
 	}
 	names.emplace_back("_hudi_deleted");
 	return_types.push_back(LogicalType::BOOLEAN);
@@ -510,8 +510,17 @@ unique_ptr<FunctionData> HudiLogBind(ClientContext &context, TableFunctionBindIn
 }
 
 unique_ptr<GlobalTableFunctionState> HudiLogInit(ClientContext &context, TableFunctionInitInput &input) {
+	auto &bind = input.bind_data->Cast<HudiLogBindData>();
 	auto result = make_uniq<HudiLogState>();
 	result->column_ids = input.column_ids;
+	auto schema = AvroSchema::Parse(bind.schema_json);
+	LogMerger merger(context, *schema, bind.ordering_field, bind.commit_time_ordering, bind.valid_instants,
+	                 bind.as_of);
+	for (auto &file : bind.files) {
+		auto content = HudiTable::ReadFile(context, file);
+		merger.ProcessFile(content, file);
+	}
+	result->rows = merger.Finish();
 	return std::move(result);
 }
 
@@ -522,8 +531,8 @@ void HudiLogFunction(ClientContext &context, TableFunctionInput &data, DataChunk
 	idx_t count = 0;
 	auto &column_ids = state.column_ids;
 	auto value_columns = bind.value_columns;
-	while (state.offset < bind.rows.size() && count < STANDARD_VECTOR_SIZE) {
-		auto &row = bind.rows[state.offset++];
+	while (state.offset < state.rows.size() && count < STANDARD_VECTOR_SIZE) {
+		auto &row = state.rows[state.offset++];
 		for (idx_t c = 0; c < column_ids.size(); c++) {
 			auto col = column_ids[c];
 			if (col < value_columns) {

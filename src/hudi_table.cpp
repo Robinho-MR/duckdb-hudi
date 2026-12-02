@@ -384,6 +384,23 @@ unordered_map<string, unordered_set<string>> HudiTable::ReplacedFileIds(ClientCo
 	return result;
 }
 
+bool HudiTable::PartitionPathsMatchColumns() const {
+	auto key_class = StringUtil::Lower(config.Get("hoodie.table.keygenerator.class"));
+	auto key_type = StringUtil::Upper(config.Get("hoodie.table.keygenerator.type"));
+	if (StringUtil::CIEquals(config.Get("hoodie.datasource.write.partitionpath.urlencode", "false"), "true")) {
+		return false;
+	}
+	if (!key_class.empty()) {
+		return StringUtil::Contains(key_class, "simplekeygenerator") ||
+		       StringUtil::Contains(key_class, "complexkeygenerator") ||
+		       StringUtil::Contains(key_class, "nonpartitionedkeygenerator");
+	}
+	if (!key_type.empty()) {
+		return key_type == "SIMPLE" || key_type == "COMPLEX" || key_type == "NON_PARTITION";
+	}
+	return true;
+}
+
 string HudiTable::LatestSchema(ClientContext &context, const string &as_of) const {
 	auto instants = CompletedDataInstants(as_of);
 	for (auto it = instants.rbegin(); it != instants.rend(); ++it) {

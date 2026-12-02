@@ -96,6 +96,9 @@ public:
 	//! File ids replaced by replacecommit/clustering instants (partition -> ids) up to as_of
 	unordered_map<string, unordered_set<string>> ReplacedFileIds(ClientContext &context, const string &as_of) const;
 
+	//! Whether partition path segments are the plain column values (simple/complex key generators)
+	bool PartitionPathsMatchColumns() const;
+
 	//! Avro schema (JSON) of the latest completed commit up to as_of, empty if none is recorded
 	string LatestSchema(ClientContext &context, const string &as_of = string()) const;
 

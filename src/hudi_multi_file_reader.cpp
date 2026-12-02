@@ -28,7 +28,7 @@ static string EscapePartitionValue(const string &value) {
 void HudiMultiFileList::Bind(ClientContext &context, const HudiScanOptions &options, vector<LogicalType> &types,
                              vector<Identifier> &names) {
 	auto &config = table->Config();
-	partition_fields = config.PartitionFields();
+	partition_fields = table->PartitionPathsMatchColumns() ? config.PartitionFields() : vector<string>();
 	hive_style = StringUtil::CIEquals(config.Get("hoodie.datasource.write.hive_style_partitioning", "false"), "true");
 
 	auto schema_json = table->LatestFullSchema(context, options.as_of);

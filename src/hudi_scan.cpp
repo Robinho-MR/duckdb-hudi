@@ -61,17 +61,9 @@ static string QuoteIdent(const string &s) {
 }
 
 //! Builds the SQL merging base files with their log records (file slices of a merge-on-read table)
-static string BuildMergeQuery(ClientContext &context, HudiTable &table, const string &as_of, const string &base_files,
-                              const string &log_files) {
+static string BuildMergeQuery(HudiTable &table, const string &as_of, const string &schema_json,
+                              const string &base_files, const string &log_files) {
 	auto &config = table.Config();
-	if (StringUtil::CIEquals(config.Get("hoodie.populate.meta.fields", "true"), "false")) {
-		throw NotImplementedException("hudi_scan: merging log files of tables without meta fields "
-		                              "(hoodie.populate.meta.fields=false) is not supported");
-	}
-	auto schema_json = table.LatestFullSchema(context, as_of);
-	if (schema_json.empty()) {
-		throw InvalidInputException("hudi_scan: cannot determine the table schema from the commit metadata");
-	}
 	auto schema = AvroSchema::Parse(schema_json);
 	string ordering_field = config.Get("hoodie.table.precombine.field", config.Get("hoodie.table.ordering.fields"));
 	auto comma = ordering_field.find(',');
@@ -205,28 +197,103 @@ static unique_ptr<TableRef> HudiScanBindReplace(ClientContext &context, TableFun
 	auto scan_options = ", query_type := " + QuoteString(query_type == "incremental" ? "snapshot" : query_type) +
 	                    (as_of.empty() ? "" : ", as_of := " + QuoteString(as_of)) +
 	                    (begin_instant.empty() ? "" : ", begin_instant := " + QuoteString(begin_instant));
-	string merge_base_files;
-	string merge_log_files;
+	struct MergeGroup {
+		string partition;
+		string base_files;
+		string log_files;
+	};
+	vector<MergeGroup> groups;
 	if (merge_on_read) {
+		unordered_map<string, idx_t> group_index;
 		for (auto &slice : table.GetFileSlices(context, as_of)) {
 			if (slice.logs.empty()) {
 				continue;
 			}
+			auto entry = group_index.find(slice.partition);
+			if (entry == group_index.end()) {
+				entry = group_index.emplace(slice.partition, groups.size()).first;
+				groups.emplace_back();
+				groups.back().partition = slice.partition;
+			}
+			auto &group = groups[entry->second];
 			if (!slice.base_path.empty()) {
-				merge_base_files += (merge_base_files.empty() ? "" : ", ") + QuoteString(slice.base_path);
+				group.base_files += (group.base_files.empty() ? "" : ", ") + QuoteString(slice.base_path);
 			}
 			for (auto &log : slice.logs) {
 				if (!begin_instant.empty() && log.instant <= begin_instant && slice.base_instant <= begin_instant) {
 					continue;
 				}
-				merge_log_files += (merge_log_files.empty() ? "" : ", ") + QuoteString(log.path);
+				group.log_files += (group.log_files.empty() ? "" : ", ") + QuoteString(log.path);
 			}
 		}
 	}
 	string query = "SELECT * FROM hudi_parquet_scan(" + QuoteString(path) + scan_options +
 	               (merge_on_read ? ", skip_log_slices := true" : "") + ")";
-	if (!merge_log_files.empty()) {
-		auto merged = BuildMergeQuery(context, table, as_of, merge_base_files, merge_log_files);
+	if (!groups.empty()) {
+		if (StringUtil::CIEquals(config.Get("hoodie.populate.meta.fields", "true"), "false")) {
+			throw NotImplementedException("hudi_scan: merging log files of tables without meta fields "
+			                              "(hoodie.populate.meta.fields=false) is not supported");
+		}
+		auto schema_json = table.LatestFullSchema(context, as_of);
+		if (schema_json.empty()) {
+			throw InvalidInputException("hudi_scan: cannot determine the table schema from the commit metadata");
+		}
+		auto schema = AvroSchema::Parse(schema_json);
+		// one branch per partition, with the partition values as constants, lets filters on the partition columns
+		// remove the branches (and the log reads) of other partitions
+		auto fields = config.PartitionFields();
+		bool split = !fields.empty() && groups.size() <= 512 && table.PartitionPathsMatchColumns();
+		for (auto &group : groups) {
+			if (StringUtil::Split(group.partition, '/').size() != fields.size()) {
+				split = false;
+			}
+		}
+		string merged;
+		if (!split) {
+			string all_base, all_logs;
+			for (auto &group : groups) {
+				if (!group.base_files.empty()) {
+					all_base += (all_base.empty() ? "" : ", ") + group.base_files;
+				}
+				all_logs += (all_logs.empty() ? "" : ", ") + group.log_files;
+			}
+			merged = BuildMergeQuery(table, as_of, schema_json, all_base, all_logs);
+		} else {
+			for (auto &group : groups) {
+				if (group.log_files.empty()) {
+					continue;
+				}
+				auto branch = BuildMergeQuery(table, as_of, schema_json, group.base_files, group.log_files);
+				auto segments = StringUtil::Split(group.partition, '/');
+				string replace;
+				for (idx_t i = 0; i < fields.size(); i++) {
+					LogicalType type;
+					bool found = false;
+					for (auto &f : schema->fields) {
+						if (f.name == fields[i]) {
+							type = f.schema->ToLogicalType();
+							found = true;
+						}
+					}
+					if (!found || (type.id() != LogicalTypeId::VARCHAR && !type.IsIntegral())) {
+						continue;
+					}
+					auto value = segments[i];
+					auto eq = value.find('=');
+					if (eq != string::npos && value.substr(0, eq) == fields[i]) {
+						value = value.substr(eq + 1);
+					}
+					string literal = value == "__HIVE_DEFAULT_PARTITION__"
+					                     ? string("NULL::") + type.ToString()
+					                     : "CAST(" + QuoteString(value) + " AS " + type.ToString() + ")";
+					replace += (replace.empty() ? "" : ", ") + literal + " AS " + QuoteIdent(fields[i]);
+				}
+				if (!replace.empty()) {
+					branch = "SELECT * REPLACE (" + replace + ") FROM (" + branch + ")";
+				}
+				merged += (merged.empty() ? "" : " UNION ALL ") + string("(") + branch + ")";
+			}
+		}
 		query = "SELECT * FROM (" + merged + ") UNION ALL BY NAME " + query;
 	}
 	if (StringUtil::CIEquals(config.Get("hoodie.datasource.write.drop.partition.columns", "false"), "true")) {
