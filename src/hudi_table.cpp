@@ -424,7 +424,8 @@ string HudiTable::LatestFullSchema(ClientContext &context, const string &as_of) 
 		return schema_json;
 	}
 	auto schema = AvroSchema::Parse(schema_json);
-	if (!schema->fields.empty() && schema->fields[0].name != "_hoodie_commit_time") {
+	bool populate_meta_fields = !StringUtil::CIEquals(config.Get("hoodie.populate.meta.fields", "true"), "false");
+	if (populate_meta_fields && !schema->fields.empty() && schema->fields[0].name != "_hoodie_commit_time") {
 		// the commit metadata records the schema without the meta fields
 		static const char *META_FIELDS = "{\"name\":\"_hoodie_commit_time\",\"type\":[\"null\",\"string\"]},"
 		                                 "{\"name\":\"_hoodie_commit_seqno\",\"type\":[\"null\",\"string\"]},"

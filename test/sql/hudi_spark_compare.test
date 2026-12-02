@@ -292,3 +292,47 @@ SELECT count(*) FROM hudi_scan('data/hudi/v8/mor_commit_time_ordering')
 ----
 1
 
+# mor_parquet_logs
+query I
+SELECT count(*) FROM (
+    SELECT COLUMNS(lambda c: NOT starts_with(c, '_hoodie_')) FROM hudi_scan('data/hudi/v8/mor_parquet_logs')
+    EXCEPT
+    SELECT * FROM read_parquet('data/hudi/expected/v8/mor_parquet_logs/*.parquet'))
+----
+0
+
+query I
+SELECT count(*) FROM (
+    SELECT * FROM read_parquet('data/hudi/expected/v8/mor_parquet_logs/*.parquet')
+    EXCEPT
+    SELECT COLUMNS(lambda c: NOT starts_with(c, '_hoodie_')) FROM hudi_scan('data/hudi/v8/mor_parquet_logs'))
+----
+0
+
+query I
+SELECT count(*) FROM hudi_scan('data/hudi/v8/mor_parquet_logs')
+----
+5
+
+# cow_no_meta
+query I
+SELECT count(*) FROM (
+    SELECT COLUMNS(lambda c: NOT starts_with(c, '_hoodie_')) FROM hudi_scan('data/hudi/v8/cow_no_meta')
+    EXCEPT
+    SELECT * FROM read_parquet('data/hudi/expected/v8/cow_no_meta/*.parquet'))
+----
+0
+
+query I
+SELECT count(*) FROM (
+    SELECT * FROM read_parquet('data/hudi/expected/v8/cow_no_meta/*.parquet')
+    EXCEPT
+    SELECT COLUMNS(lambda c: NOT starts_with(c, '_hoodie_')) FROM hudi_scan('data/hudi/v8/cow_no_meta'))
+----
+0
+
+query I
+SELECT count(*) FROM hudi_scan('data/hudi/v8/cow_no_meta')
+----
+6
+

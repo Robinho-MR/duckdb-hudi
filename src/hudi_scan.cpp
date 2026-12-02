@@ -64,6 +64,10 @@ static string QuoteIdent(const string &s) {
 static string BuildMergeQuery(ClientContext &context, HudiTable &table, const string &as_of, const string &base_files,
                               const string &log_files) {
 	auto &config = table.Config();
+	if (StringUtil::CIEquals(config.Get("hoodie.populate.meta.fields", "true"), "false")) {
+		throw NotImplementedException("hudi_scan: merging log files of tables without meta fields "
+		                              "(hoodie.populate.meta.fields=false) is not supported");
+	}
 	auto schema_json = table.LatestFullSchema(context, as_of);
 	if (schema_json.empty()) {
 		throw InvalidInputException("hudi_scan: cannot determine the table schema from the commit metadata");

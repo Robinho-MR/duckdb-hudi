@@ -5,7 +5,13 @@
 #include "hudi_table.hpp"
 #include "duckdb/common/string_util.hpp"
 #include "duckdb/common/types/value.hpp"
+#include "duckdb/common/file_system.hpp"
+#include "duckdb/common/types/uuid.hpp"
+#include "duckdb/main/connection.hpp"
+#include "duckdb/main/query_result.hpp"
+#include <filesystem>
 #include "duckdb/main/extension/extension_loader.hpp"
+#include "duckdb/parser/keyword_helper.hpp"
 
 namespace duckdb {
 
@@ -177,9 +183,9 @@ Value DecodeOrderingWrapper(AvroDecoder &dec, bool &forced) {
 
 class LogMerger {
 public:
-	LogMerger(const AvroSchema &schema, string ordering_field_p, bool commit_time_ordering_p,
+	LogMerger(ClientContext &context_p, const AvroSchema &schema, string ordering_field_p, bool commit_time_ordering_p,
 	          const unordered_set<string> &valid_instants_p, const string &as_of_p)
-	    : schema(schema), ordering_field(std::move(ordering_field_p)), commit_time_ordering(commit_time_ordering_p),
+	    : context(context_p), schema(schema), ordering_field(std::move(ordering_field_p)), commit_time_ordering(commit_time_ordering_p),
 	      valid_instants(valid_instants_p), as_of(as_of_p) {
 		for (idx_t i = 0; i < schema.fields.size(); i++) {
 			types.push_back(schema.fields[i].schema->ToLogicalType());
@@ -222,6 +228,8 @@ public:
 				ProcessDeleteBlock(data, block.content_size, path);
 			} else if (block.type == HudiLogBlockType::AVRO_DATA) {
 				ProcessAvroBlock(block, data, path);
+			} else if (block.type == HudiLogBlockType::PARQUET_DATA) {
+				ProcessParquetBlock(block, data, path);
 			} else {
 				throw NotImplementedException("Hudi: log block type %d is not supported (%s)",
 				                              static_cast<int>(block.type), path);
@@ -303,6 +311,86 @@ private:
 		}
 	}
 
+	void ProcessParquetBlock(const HudiLogBlock &block, const_data_ptr_t data, const string &path) {
+		auto &fs = FileSystem::GetFileSystem(context);
+		auto temp_path = fs.JoinPath(std::filesystem::temp_directory_path().string(),
+		                             "hudi_log_block_" + UUID::ToString(UUID::GenerateRandomUUID()) + ".parquet");
+		{
+			auto handle = fs.OpenFile(temp_path, FileFlags::FILE_FLAGS_WRITE | FileFlags::FILE_FLAGS_FILE_CREATE_NEW);
+			handle->Write(context, const_cast<data_ptr_t>(data), block.content_size);
+			handle->Sync();
+		}
+		unique_ptr<QueryResult> result;
+		try {
+			Connection con(*context.db);
+			result = con.Query("SELECT * FROM read_parquet(" + KeywordHelper::WriteQuoted(temp_path, '\'') + ")");
+		} catch (...) {
+			fs.TryRemoveFile(temp_path);
+			throw;
+		}
+		fs.TryRemoveFile(temp_path);
+		if (result->HasError()) {
+			result->ThrowError("Hudi: cannot read parquet log block of '" + path + "': ");
+		}
+		vector<idx_t> mapping(result->GetNames().size(), DConstants::INVALID_INDEX);
+		for (idx_t i = 0; i < result->GetNames().size(); i++) {
+			for (idx_t j = 0; j < schema.fields.size(); j++) {
+				if (schema.fields[j].name == result->GetNames()[i].GetIdentifierName()) {
+					mapping[i] = j;
+					break;
+				}
+			}
+		}
+		while (auto chunk = result->Fetch()) {
+			for (idx_t r = 0; r < chunk->size(); r++) {
+				vector<Value> source;
+				for (idx_t c = 0; c < chunk->ColumnCount(); c++) {
+					source.push_back(chunk->GetValue(c, r));
+				}
+				AddRecord(source, mapping, path);
+			}
+		}
+	}
+
+	void AddRecord(const vector<Value> &source, const vector<idx_t> &mapping, const string &path) {
+		LogRow row;
+		row.values.resize(types.size());
+		for (idx_t i = 0; i < types.size(); i++) {
+			row.values[i] = Value(types[i]);
+		}
+		for (idx_t i = 0; i < source.size(); i++) {
+			if (mapping[i] == DConstants::INVALID_INDEX) {
+				continue;
+			}
+			auto value = source[i];
+			if (value.IsNull()) {
+				continue;
+			}
+			if (value.type() != types[mapping[i]]) {
+				string error;
+				auto casted = value.DefaultTryCastAs(types[mapping[i]], &error);
+				if (!casted) {
+					throw InvalidInputException("Hudi: cannot convert log column '%s' to %s: %s",
+					                            schema.fields[mapping[i]].name, types[mapping[i]].ToString(), error);
+				}
+				value = *casted;
+			}
+			row.values[mapping[i]] = std::move(value);
+		}
+		if (ordering_idx != DConstants::INVALID_INDEX) {
+			row.ordering = row.values[ordering_idx];
+		}
+		auto &key = row.values[key_idx];
+		string partition;
+		if (partition_idx != DConstants::INVALID_INDEX && !row.values[partition_idx].IsNull()) {
+			partition = row.values[partition_idx].ToString();
+		}
+		if (key.IsNull()) {
+			throw InvalidInputException("Hudi: log record without record key in '%s'", path);
+		}
+		Merge(key.ToString() + string(1, '\x01') + partition, std::move(row));
+	}
+
 	void ProcessAvroBlock(const HudiLogBlock &block, const_data_ptr_t data, const string &path) {
 		if (block.schema.empty()) {
 			throw InvalidInputException("Hudi: data block without schema in '%s'", path);
@@ -334,43 +422,12 @@ private:
 			AvroDecoder rec_dec(dec.Position(), len);
 			dec.Skip(len);
 			auto record = rec_dec.Read(*writer_schema);
-			LogRow row;
-			row.values.resize(types.size());
-			for (idx_t i = 0; i < types.size(); i++) {
-				row.values[i] = Value(types[i]);
+			vector<Value> source;
+			source.reserve(record.children.size());
+			for (auto &child : record.children) {
+				source.push_back(child.ToValue());
 			}
-			for (idx_t i = 0; i < record.children.size(); i++) {
-				if (mapping[i] == DConstants::INVALID_INDEX) {
-					continue;
-				}
-				auto value = record.children[i].ToValue();
-				if (value.IsNull()) {
-					continue;
-				}
-				if (value.type() != types[mapping[i]]) {
-					string error;
-					auto casted = value.DefaultTryCastAs(types[mapping[i]], &error);
-					if (!casted) {
-						throw InvalidInputException("Hudi: cannot convert log column '%s' to %s: %s",
-						                            schema.fields[mapping[i]].name, types[mapping[i]].ToString(),
-						                            error);
-					}
-					value = *casted;
-				}
-				row.values[mapping[i]] = std::move(value);
-			}
-			if (ordering_idx != DConstants::INVALID_INDEX) {
-				row.ordering = row.values[ordering_idx];
-			}
-			auto &key = row.values[key_idx];
-			string partition;
-			if (partition_idx != DConstants::INVALID_INDEX && !row.values[partition_idx].IsNull()) {
-				partition = row.values[partition_idx].ToString();
-			}
-			if (key.IsNull()) {
-				throw InvalidInputException("Hudi: log record without record key in '%s'", path);
-			}
-			Merge(key.ToString() + string(1, '\x01') + partition, std::move(row));
+			AddRecord(source, mapping, path);
 		}
 	}
 
@@ -400,6 +457,7 @@ private:
 	}
 
 private:
+	ClientContext &context;
 	const AvroSchema &schema;
 	string ordering_field;
 	bool commit_time_ordering;
@@ -433,7 +491,7 @@ unique_ptr<FunctionData> HudiLogBind(ClientContext &context, TableFunctionBindIn
 	if (as_of_param != input.named_parameters.end() && !as_of_param->second.IsNull()) {
 		as_of = as_of_param->second.ToString();
 	}
-	LogMerger merger(*schema, ordering_field, commit_time, valid, as_of);
+	LogMerger merger(context, *schema, ordering_field, commit_time, valid, as_of);
 	for (auto &file : files) {
 		auto content = HudiTable::ReadFile(context, file);
 		merger.ProcessFile(content, file);
