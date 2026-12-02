@@ -25,16 +25,9 @@ string HudiNormalizeInstant(const string &input, bool end_of_range) {
 	if (digits.size() > 17) {
 		digits = digits.substr(0, 17);
 	}
-	if (digits.size() == 14 && end_of_range) {
-		// seconds precision: include the whole second
-		return digits + "999";
-	}
-	auto pad = end_of_range ? '9' : '0';
-	if (digits.size() < 17 && digits.size() >= 8 && end_of_range) {
-		// a coarser timestamp ends at the last ms of the interval
-		digits.append(17 - digits.size(), '9');
-		return digits;
-	}
+	// like Hudi, missing precision is filled with zeros
+	(void)end_of_range;
+	auto pad = '0';
 	digits.append(17 - digits.size(), pad);
 	return digits;
 }

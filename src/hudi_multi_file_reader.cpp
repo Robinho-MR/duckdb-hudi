@@ -32,6 +32,10 @@ void HudiMultiFileList::Bind(ClientContext &context, const HudiScanOptions &opti
 	hive_style = StringUtil::CIEquals(config.Get("hoodie.datasource.write.hive_style_partitioning", "false"), "true");
 
 	auto schema_json = table->LatestFullSchema(context, options.as_of);
+	if (schema_json.empty() && table->LatestInstant(options.as_of).empty()) {
+		throw InvalidInputException("hudi_scan: table '%s' has no completed commit%s", path,
+		                            options.as_of.empty() ? string() : " as of " + options.as_of);
+	}
 	if (schema_json.empty()) {
 		throw InvalidInputException("hudi_scan: cannot determine the table schema from the commit metadata");
 	}

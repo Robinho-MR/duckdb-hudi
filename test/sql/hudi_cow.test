@@ -33,3 +33,14 @@ statement error
 SELECT * FROM hudi_scan('data/hudi/v8/does_not_exist')
 ----
 Not a Hudi table
+
+statement error
+SELECT * FROM hudi_scan('data/hudi/v8/cow_part', as_of := '2000-01-01')
+----
+no completed commit
+
+# seconds precision means the start of the second
+query I
+SELECT count(*) FROM hudi_scan('data/hudi/v8/mor_part', as_of := TIMESTAMP '2026-12-02 05:58:10')
+----
+10
