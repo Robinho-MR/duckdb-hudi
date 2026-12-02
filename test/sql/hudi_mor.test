@@ -1,0 +1,61 @@
+# name: test/sql/hudi_mor.test
+# description: Snapshot, read-optimized and time travel reads of merge-on-read Hudi tables
+# group: [hudi]
+
+require parquet
+
+require hudi
+
+query IIII
+SELECT id, name, val, ts FROM hudi_scan('data/hudi/v8/mor_part') ORDER BY id
+----
+3	upd3	30.0	2
+4	upd4	40.0	2
+5	upd5	50.0	2
+6	name6	6.0	1
+7	name7	7.0	1
+8	name8	8.0	1
+9	name9	9.0	1
+10	name10	10.0	1
+11	new11	11.0	2
+
+query IIII
+SELECT id, name, val, ts FROM hudi_scan('data/hudi/v8/mor_flat') ORDER BY id
+----
+3	upd3	30.0	2
+4	upd4	40.0	2
+5	upd5	50.0	2
+6	name6	6.0	1
+7	name7	7.0	1
+8	name8	8.0	1
+9	name9	9.0	1
+10	name10	10.0	1
+11	new11	11.0	2
+
+# read optimized only sees base files
+query II
+SELECT count(*), min(ts) FROM hudi_scan('data/hudi/v8/mor_part', query_type := 'read_optimized')
+----
+11	1
+
+# time travel: after the second commit the records were updated but not yet deleted
+query I
+SELECT count(*) FROM hudi_scan('data/hudi/v8/mor_part', as_of := '20261202054731453')
+----
+11
+
+query II
+SELECT id, name FROM hudi_scan('data/hudi/v8/mor_part', as_of := '20261202054731453') WHERE id IN (1, 3) ORDER BY id
+----
+1	name1
+3	upd3
+
+query I
+SELECT count(*) FROM hudi_scan('data/hudi/v8/mor_part', as_of := '2026-12-02 05:47:31.000')
+----
+10
+
+statement error
+SELECT * FROM hudi_scan('data/hudi/v8/mor_part', query_type := 'bogus')
+----
+unknown query_type

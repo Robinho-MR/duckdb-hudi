@@ -96,6 +96,9 @@ public:
 	//! File ids replaced by replacecommit/clustering instants (partition -> ids) up to as_of
 	unordered_map<string, unordered_set<string>> ReplacedFileIds(ClientContext &context, const string &as_of) const;
 
+	//! Avro schema (JSON) of the latest completed commit up to as_of, empty if none is recorded
+	string LatestSchema(ClientContext &context, const string &as_of = string()) const;
+
 	//! Reads a file fully into a string
 	static string ReadFile(ClientContext &context, const string &path);
 

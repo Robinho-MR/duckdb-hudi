@@ -384,6 +384,40 @@ unordered_map<string, unordered_set<string>> HudiTable::ReplacedFileIds(ClientCo
 	return result;
 }
 
+string HudiTable::LatestSchema(ClientContext &context, const string &as_of) const {
+	auto instants = CompletedDataInstants(as_of);
+	for (auto it = instants.rbegin(); it != instants.rend(); ++it) {
+		auto content = ReadFile(context, it->path);
+		if (content.empty()) {
+			continue;
+		}
+		if (content[0] == '{') {
+			auto doc = JSONDocument::Parse(content.c_str(), content.size());
+			auto extra = doc->GetRoot().GetMember("extraMetadata");
+			if (extra.IsValid() && extra.IsObject()) {
+				auto schema = extra.GetMember("schema");
+				if (schema.IsValid() && schema.IsString() && !schema.GetString().empty()) {
+					return schema.GetString();
+				}
+			}
+		} else {
+			auto file = AvroFile::Read(content);
+			for (auto &rec : file.records) {
+				auto map = rec.Get("extraMetadata");
+				if (!map || map->IsNull()) {
+					continue;
+				}
+				for (idx_t k = 0; k < map->children.size(); k++) {
+					if (map->keys[k] == "schema" && !map->children[k].s.empty()) {
+						return map->children[k].s;
+					}
+				}
+			}
+		}
+	}
+	return string();
+}
+
 vector<HudiFileSlice> HudiTable::GetFileSlices(ClientContext &context, const string &as_of) const {
 	unordered_set<string> completed;
 	for (auto &instant : CompletedDataInstants(as_of)) {

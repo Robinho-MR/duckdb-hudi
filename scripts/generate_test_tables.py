@@ -11,13 +11,13 @@ def write(df, path, name, ttype, mode, part=None, extra=None):
     o = {"hoodie.table.name": name, "hoodie.datasource.write.recordkey.field": "id",
          "hoodie.datasource.write.precombine.field": "ts", "hoodie.datasource.write.table.type": ttype,
          "hoodie.upsert.shuffle.parallelism":"2","hoodie.insert.shuffle.parallelism":"2",
-         "hoodie.compact.inline":"false","hoodie.metadata.enable":"true"}
+         "hoodie.compact.inline":"false","hoodie.metadata.enable":"true","hoodie.parquet.small.file.limit":"0"}
     if ver: o["hoodie.write.table.version"] = ver
     if part: o["hoodie.datasource.write.partitionpath.field"] = part
     else: o["hoodie.datasource.write.keygenerator.class"]="org.apache.hudi.keygen.NonpartitionedKeyGenerator"
     o.update(extra or {})
     df.write.format("hudi").options(**o).mode(mode).save(path)
-for ttype in ["COW","MOR"]:
+for ttype in (sys.argv[4].split(",") if len(sys.argv)>4 else ["COW","MOR"]):
   for parted in [True, False]:
     name = f"{ttype.lower()}_{'part' if parted else 'flat'}"
     p = f"{out}/{name}"; shutil.rmtree(p, ignore_errors=True)
