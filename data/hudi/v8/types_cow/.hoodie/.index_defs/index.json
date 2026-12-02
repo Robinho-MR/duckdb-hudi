@@ -1,0 +1,11 @@
+{
+  "indexDefinitions" : {
+    "column_stats" : {
+      "indexName" : "column_stats",
+      "indexType" : "column_stats",
+      "indexFunction" : "column_stats",
+      "sourceFields" : [ "_hoodie_commit_time", "_hoodie_partition_path", "_hoodie_record_key", "id", "ts", "b", "t8", "t16", "i32", "i64", "f", "d", "dec", "s", "bin", "dt", "tsval", "nul" ],
+      "indexOptions" : { }
+    }
+  }
+}

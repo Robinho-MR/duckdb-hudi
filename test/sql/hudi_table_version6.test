@@ -1,0 +1,24 @@
+# name: test/sql/hudi_table_version6.test
+# description: Tables written by Hudi 0.15 (table version 6)
+# group: [hudi]
+
+require parquet
+
+require hudi
+
+foreach table cow_part cow_flat mor_part mor_flat
+
+query IIII
+SELECT id, name, val, ts FROM hudi_scan('data/hudi/v6/${table}') ORDER BY id
+----
+3	upd3	30.0	2
+4	upd4	40.0	2
+5	upd5	50.0	2
+6	name6	6.0	1
+7	name7	7.0	1
+8	name8	8.0	1
+9	name9	9.0	1
+10	name10	10.0	1
+11	new11	11.0	2
+
+endloop

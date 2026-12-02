@@ -1,0 +1,67 @@
+{
+  "partitionToWriteStats" : {
+    "eu" : [ {
+      "fileId" : "2a6454ff-158f-4194-95de-c3baa2c5b863-0",
+      "path" : "eu/2a6454ff-158f-4194-95de-c3baa2c5b863-0_0-81-92_20261202055827367.parquet",
+      "cdcStats" : null,
+      "prevCommit" : "20261202055826046",
+      "numWrites" : 4,
+      "numDeletes" : 1,
+      "numUpdateWrites" : 0,
+      "numInserts" : 0,
+      "totalWriteBytes" : 4751,
+      "totalWriteErrors" : 0,
+      "tempPath" : null,
+      "partitionPath" : "eu",
+      "totalLogRecords" : 0,
+      "totalLogFilesCompacted" : 0,
+      "totalLogSizeCompacted" : 0,
+      "totalUpdatedRecordsCompacted" : 0,
+      "totalLogBlocks" : 0,
+      "totalCorruptLogBlock" : 0,
+      "totalRollbackBlocks" : 0,
+      "fileSizeInBytes" : 4751,
+      "minEventTime" : null,
+      "maxEventTime" : null,
+      "runtimeStats" : {
+        "totalScanTime" : 0,
+        "totalUpsertTime" : 85,
+        "totalCreateTime" : 0
+      }
+    } ],
+    "us" : [ {
+      "fileId" : "a93fad0c-d0f4-4b16-a773-23ac3567d97f-0",
+      "path" : "us/a93fad0c-d0f4-4b16-a773-23ac3567d97f-0_1-81-93_20261202055827367.parquet",
+      "cdcStats" : null,
+      "prevCommit" : "20261202055826046",
+      "numWrites" : 4,
+      "numDeletes" : 1,
+      "numUpdateWrites" : 0,
+      "numInserts" : 0,
+      "totalWriteBytes" : 4760,
+      "totalWriteErrors" : 0,
+      "tempPath" : null,
+      "partitionPath" : "us",
+      "totalLogRecords" : 0,
+      "totalLogFilesCompacted" : 0,
+      "totalLogSizeCompacted" : 0,
+      "totalUpdatedRecordsCompacted" : 0,
+      "totalLogBlocks" : 0,
+      "totalCorruptLogBlock" : 0,
+      "totalRollbackBlocks" : 0,
+      "fileSizeInBytes" : 4760,
+      "minEventTime" : null,
+      "maxEventTime" : null,
+      "runtimeStats" : {
+        "totalScanTime" : 0,
+        "totalUpsertTime" : 85,
+        "totalCreateTime" : 0
+      }
+    } ]
+  },
+  "compacted" : false,
+  "extraMetadata" : {
+    "schema" : "{\"type\":\"record\",\"name\":\"cow_part_record\",\"namespace\":\"hoodie.cow_part\",\"fields\":[{\"name\":\"id\",\"type\":[\"null\",\"int\"],\"default\":null},{\"name\":\"name\",\"type\":[\"null\",\"string\"],\"default\":null},{\"name\":\"val\",\"type\":[\"null\",\"double\"],\"default\":null},{\"name\":\"ts\",\"type\":[\"null\",\"long\"],\"default\":null},{\"name\":\"region\",\"type\":[\"null\",\"string\"],\"default\":null}]}"
+  },
+  "operationType" : "DELETE"
+}

@@ -1,0 +1,67 @@
+{
+  "partitionToWriteStats" : {
+    "eu" : [ {
+      "fileId" : "2a6454ff-158f-4194-95de-c3baa2c5b863-0",
+      "path" : "eu/2a6454ff-158f-4194-95de-c3baa2c5b863-0_0-21-24_20261202055821477.parquet",
+      "cdcStats" : null,
+      "prevCommit" : "null",
+      "numWrites" : 5,
+      "numDeletes" : 0,
+      "numUpdateWrites" : 0,
+      "numInserts" : 5,
+      "totalWriteBytes" : 4785,
+      "totalWriteErrors" : 0,
+      "tempPath" : null,
+      "partitionPath" : "eu",
+      "totalLogRecords" : 0,
+      "totalLogFilesCompacted" : 0,
+      "totalLogSizeCompacted" : 0,
+      "totalUpdatedRecordsCompacted" : 0,
+      "totalLogBlocks" : 0,
+      "totalCorruptLogBlock" : 0,
+      "totalRollbackBlocks" : 0,
+      "fileSizeInBytes" : 4785,
+      "minEventTime" : null,
+      "maxEventTime" : null,
+      "runtimeStats" : {
+        "totalScanTime" : 0,
+        "totalUpsertTime" : 0,
+        "totalCreateTime" : 604
+      }
+    } ],
+    "us" : [ {
+      "fileId" : "a93fad0c-d0f4-4b16-a773-23ac3567d97f-0",
+      "path" : "us/a93fad0c-d0f4-4b16-a773-23ac3567d97f-0_1-21-25_20261202055821477.parquet",
+      "cdcStats" : null,
+      "prevCommit" : "null",
+      "numWrites" : 5,
+      "numDeletes" : 0,
+      "numUpdateWrites" : 0,
+      "numInserts" : 5,
+      "totalWriteBytes" : 4794,
+      "totalWriteErrors" : 0,
+      "tempPath" : null,
+      "partitionPath" : "us",
+      "totalLogRecords" : 0,
+      "totalLogFilesCompacted" : 0,
+      "totalLogSizeCompacted" : 0,
+      "totalUpdatedRecordsCompacted" : 0,
+      "totalLogBlocks" : 0,
+      "totalCorruptLogBlock" : 0,
+      "totalRollbackBlocks" : 0,
+      "fileSizeInBytes" : 4794,
+      "minEventTime" : null,
+      "maxEventTime" : null,
+      "runtimeStats" : {
+        "totalScanTime" : 0,
+        "totalUpsertTime" : 0,
+        "totalCreateTime" : 604
+      }
+    } ]
+  },
+  "compacted" : false,
+  "extraMetadata" : {
+    "schema" : "{\"type\":\"record\",\"name\":\"cow_part_record\",\"namespace\":\"hoodie.cow_part\",\"fields\":[{\"name\":\"id\",\"type\":[\"null\",\"int\"],\"default\":null},{\"name\":\"name\",\"type\":[\"null\",\"string\"],\"default\":null},{\"name\":\"val\",\"type\":[\"null\",\"double\"],\"default\":null},{\"name\":\"ts\",\"type\":[\"null\",\"long\"],\"default\":null},{\"name\":\"region\",\"type\":[\"null\",\"string\"],\"default\":null}]}"
+  },
+  "operationType" : "UPSERT"
+}

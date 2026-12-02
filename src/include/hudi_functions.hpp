@@ -12,6 +12,8 @@ struct HudiFunctions {
 	static TableFunction GetScanFunction();
 	//! hudi_timeline / hudi_file_slices / hudi_table_info
 	static void RegisterMetadataFunctions(ExtensionLoader &loader);
+	//! hudi_parquet_scan: base file scan with partition pruning (internal)
+	static void RegisterParquetScan(ExtensionLoader &loader);
 	//! hudi_log_records: merged log file records of file slices
 	static void RegisterLogFunctions(ExtensionLoader &loader);
 };

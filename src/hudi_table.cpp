@@ -418,6 +418,29 @@ string HudiTable::LatestSchema(ClientContext &context, const string &as_of) cons
 	return string();
 }
 
+string HudiTable::LatestFullSchema(ClientContext &context, const string &as_of) const {
+	auto schema_json = LatestSchema(context, as_of);
+	if (schema_json.empty()) {
+		return schema_json;
+	}
+	auto schema = AvroSchema::Parse(schema_json);
+	if (!schema->fields.empty() && schema->fields[0].name != "_hoodie_commit_time") {
+		// the commit metadata records the schema without the meta fields
+		static const char *META_FIELDS = "{\"name\":\"_hoodie_commit_time\",\"type\":[\"null\",\"string\"]},"
+		                                 "{\"name\":\"_hoodie_commit_seqno\",\"type\":[\"null\",\"string\"]},"
+		                                 "{\"name\":\"_hoodie_record_key\",\"type\":[\"null\",\"string\"]},"
+		                                 "{\"name\":\"_hoodie_partition_path\",\"type\":[\"null\",\"string\"]},"
+		                                 "{\"name\":\"_hoodie_file_name\",\"type\":[\"null\",\"string\"]},";
+		auto pos = schema_json.find("\"fields\"");
+		pos = pos == string::npos ? pos : schema_json.find('[', pos);
+		if (pos == string::npos) {
+			throw InvalidInputException("Hudi: unexpected table schema");
+		}
+		schema_json.insert(pos + 1, META_FIELDS);
+	}
+	return schema_json;
+}
+
 vector<HudiFileSlice> HudiTable::GetFileSlices(ClientContext &context, const string &as_of) const {
 	unordered_set<string> completed;
 	for (auto &instant : CompletedDataInstants(as_of)) {

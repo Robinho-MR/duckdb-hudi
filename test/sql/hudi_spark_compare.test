@@ -1,0 +1,294 @@
+# name: test/sql/hudi_spark_compare.test
+# description: Compare hudi_scan against the results Spark returned for the same tables
+# group: [hudi]
+
+require parquet
+
+require hudi
+
+# types_cow
+query I
+SELECT count(*) FROM (
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/types_cow')
+    EXCEPT
+    SELECT * FROM read_parquet('data/hudi/expected/v8/types_cow/*.parquet'))
+----
+0
+
+query I
+SELECT count(*) FROM (
+    SELECT * FROM read_parquet('data/hudi/expected/v8/types_cow/*.parquet')
+    EXCEPT
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/types_cow'))
+----
+0
+
+query I
+SELECT count(*) FROM hudi_scan('data/hudi/v8/types_cow')
+----
+2
+
+# types_mor
+query I
+SELECT count(*) FROM (
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/types_mor')
+    EXCEPT
+    SELECT * FROM read_parquet('data/hudi/expected/v8/types_mor/*.parquet'))
+----
+0
+
+query I
+SELECT count(*) FROM (
+    SELECT * FROM read_parquet('data/hudi/expected/v8/types_mor/*.parquet')
+    EXCEPT
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/types_mor'))
+----
+0
+
+query I
+SELECT count(*) FROM hudi_scan('data/hudi/v8/types_mor')
+----
+2
+
+# cow_hive
+query I
+SELECT count(*) FROM (
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/cow_hive')
+    EXCEPT
+    SELECT * FROM read_parquet('data/hudi/expected/v8/cow_hive/*.parquet'))
+----
+0
+
+query I
+SELECT count(*) FROM (
+    SELECT * FROM read_parquet('data/hudi/expected/v8/cow_hive/*.parquet')
+    EXCEPT
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/cow_hive'))
+----
+0
+
+query I
+SELECT count(*) FROM hudi_scan('data/hudi/v8/cow_hive')
+----
+12
+
+# cow_drop_partcols
+query I
+SELECT count(*) FROM (
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/cow_drop_partcols')
+    EXCEPT
+    SELECT * FROM read_parquet('data/hudi/expected/v8/cow_drop_partcols/*.parquet'))
+----
+0
+
+query I
+SELECT count(*) FROM (
+    SELECT * FROM read_parquet('data/hudi/expected/v8/cow_drop_partcols/*.parquet')
+    EXCEPT
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/cow_drop_partcols'))
+----
+0
+
+query I
+SELECT count(*) FROM hudi_scan('data/hudi/v8/cow_drop_partcols')
+----
+12
+
+# cow_nonhive_multi
+query I
+SELECT count(*) FROM (
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/cow_nonhive_multi')
+    EXCEPT
+    SELECT * FROM read_parquet('data/hudi/expected/v8/cow_nonhive_multi/*.parquet'))
+----
+0
+
+query I
+SELECT count(*) FROM (
+    SELECT * FROM read_parquet('data/hudi/expected/v8/cow_nonhive_multi/*.parquet')
+    EXCEPT
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/cow_nonhive_multi'))
+----
+0
+
+query I
+SELECT count(*) FROM hudi_scan('data/hudi/v8/cow_nonhive_multi')
+----
+12
+
+# cow_insert_overwrite
+query I
+SELECT count(*) FROM (
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/cow_insert_overwrite')
+    EXCEPT
+    SELECT * FROM read_parquet('data/hudi/expected/v8/cow_insert_overwrite/*.parquet'))
+----
+0
+
+query I
+SELECT count(*) FROM (
+    SELECT * FROM read_parquet('data/hudi/expected/v8/cow_insert_overwrite/*.parquet')
+    EXCEPT
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/cow_insert_overwrite'))
+----
+0
+
+query I
+SELECT count(*) FROM hudi_scan('data/hudi/v8/cow_insert_overwrite')
+----
+4
+
+# cow_clustering
+query I
+SELECT count(*) FROM (
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/cow_clustering')
+    EXCEPT
+    SELECT * FROM read_parquet('data/hudi/expected/v8/cow_clustering/*.parquet'))
+----
+0
+
+query I
+SELECT count(*) FROM (
+    SELECT * FROM read_parquet('data/hudi/expected/v8/cow_clustering/*.parquet')
+    EXCEPT
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/cow_clustering'))
+----
+0
+
+query I
+SELECT count(*) FROM hudi_scan('data/hudi/v8/cow_clustering')
+----
+7
+
+# cow_delete_partition
+query I
+SELECT count(*) FROM (
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/cow_delete_partition')
+    EXCEPT
+    SELECT * FROM read_parquet('data/hudi/expected/v8/cow_delete_partition/*.parquet'))
+----
+0
+
+query I
+SELECT count(*) FROM (
+    SELECT * FROM read_parquet('data/hudi/expected/v8/cow_delete_partition/*.parquet')
+    EXCEPT
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/cow_delete_partition'))
+----
+0
+
+query I
+SELECT count(*) FROM hudi_scan('data/hudi/v8/cow_delete_partition')
+----
+3
+
+# mor_compacted
+query I
+SELECT count(*) FROM (
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/mor_compacted')
+    EXCEPT
+    SELECT * FROM read_parquet('data/hudi/expected/v8/mor_compacted/*.parquet'))
+----
+0
+
+query I
+SELECT count(*) FROM (
+    SELECT * FROM read_parquet('data/hudi/expected/v8/mor_compacted/*.parquet')
+    EXCEPT
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/mor_compacted'))
+----
+0
+
+query I
+SELECT count(*) FROM hudi_scan('data/hudi/v8/mor_compacted')
+----
+8
+
+# cow_evolve
+query I
+SELECT count(*) FROM (
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/cow_evolve')
+    EXCEPT
+    SELECT * FROM read_parquet('data/hudi/expected/v8/cow_evolve/*.parquet'))
+----
+0
+
+query I
+SELECT count(*) FROM (
+    SELECT * FROM read_parquet('data/hudi/expected/v8/cow_evolve/*.parquet')
+    EXCEPT
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/cow_evolve'))
+----
+0
+
+query I
+SELECT count(*) FROM hudi_scan('data/hudi/v8/cow_evolve')
+----
+3
+
+# mor_evolve
+query I
+SELECT count(*) FROM (
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/mor_evolve')
+    EXCEPT
+    SELECT * FROM read_parquet('data/hudi/expected/v8/mor_evolve/*.parquet'))
+----
+0
+
+query I
+SELECT count(*) FROM (
+    SELECT * FROM read_parquet('data/hudi/expected/v8/mor_evolve/*.parquet')
+    EXCEPT
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/mor_evolve'))
+----
+0
+
+query I
+SELECT count(*) FROM hudi_scan('data/hudi/v8/mor_evolve')
+----
+3
+
+# mor_event_time_ordering
+query I
+SELECT count(*) FROM (
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/mor_event_time_ordering')
+    EXCEPT
+    SELECT * FROM read_parquet('data/hudi/expected/v8/mor_event_time_ordering/*.parquet'))
+----
+0
+
+query I
+SELECT count(*) FROM (
+    SELECT * FROM read_parquet('data/hudi/expected/v8/mor_event_time_ordering/*.parquet')
+    EXCEPT
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/mor_event_time_ordering'))
+----
+0
+
+query I
+SELECT count(*) FROM hudi_scan('data/hudi/v8/mor_event_time_ordering')
+----
+1
+
+# mor_commit_time_ordering
+query I
+SELECT count(*) FROM (
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/mor_commit_time_ordering')
+    EXCEPT
+    SELECT * FROM read_parquet('data/hudi/expected/v8/mor_commit_time_ordering/*.parquet'))
+----
+0
+
+query I
+SELECT count(*) FROM (
+    SELECT * FROM read_parquet('data/hudi/expected/v8/mor_commit_time_ordering/*.parquet')
+    EXCEPT
+    SELECT * EXCLUDE (_hoodie_commit_time, _hoodie_commit_seqno, _hoodie_record_key, _hoodie_partition_path, _hoodie_file_name) FROM hudi_scan('data/hudi/v8/mor_commit_time_ordering'))
+----
+0
+
+query I
+SELECT count(*) FROM hudi_scan('data/hudi/v8/mor_commit_time_ordering')
+----
+1
+

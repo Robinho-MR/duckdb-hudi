@@ -12,6 +12,7 @@ struct HudiRowsBindData : public TableFunctionData {
 };
 
 struct HudiRowsState : public GlobalTableFunctionState {
+	mutex lock;
 	idx_t offset = 0;
 };
 
@@ -22,6 +23,7 @@ unique_ptr<GlobalTableFunctionState> HudiRowsInit(ClientContext &context, TableF
 void HudiRowsFunction(ClientContext &context, TableFunctionInput &data, DataChunk &output) {
 	auto &bind = data.bind_data->Cast<HudiRowsBindData>();
 	auto &state = data.global_state->Cast<HudiRowsState>();
+	lock_guard<mutex> guard(state.lock);
 	idx_t count = 0;
 	while (state.offset < bind.rows.size() && count < STANDARD_VECTOR_SIZE) {
 		auto &row = bind.rows[state.offset++];

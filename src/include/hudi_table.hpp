@@ -99,6 +99,9 @@ public:
 	//! Avro schema (JSON) of the latest completed commit up to as_of, empty if none is recorded
 	string LatestSchema(ClientContext &context, const string &as_of = string()) const;
 
+	//! Like LatestSchema, but including the _hoodie_* meta fields
+	string LatestFullSchema(ClientContext &context, const string &as_of = string()) const;
+
 	//! Reads a file fully into a string
 	static string ReadFile(ClientContext &context, const string &path);
 

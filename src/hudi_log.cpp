@@ -118,13 +118,14 @@ struct LogRow {
 };
 
 struct HudiLogBindData : public TableFunctionData {
-	vector<LogicalType> types;
-	vector<string> names;
+	idx_t value_columns = 0;
 	vector<LogRow> rows;
 };
 
 struct HudiLogState : public GlobalTableFunctionState {
+	mutex lock;
 	idx_t offset = 0;
+	vector<column_t> column_ids;
 };
 
 Value DecodeOrderingWrapper(AvroDecoder &dec, bool &forced) {
@@ -438,6 +439,7 @@ unique_ptr<FunctionData> HudiLogBind(ClientContext &context, TableFunctionBindIn
 		merger.ProcessFile(content, file);
 	}
 	result->rows = merger.Finish();
+	result->value_columns = schema->fields.size();
 	for (idx_t i = 0; i < schema->fields.size(); i++) {
 		names.emplace_back(schema->fields[i].name);
 		return_types.push_back(merger.Types()[i]);
@@ -450,21 +452,30 @@ unique_ptr<FunctionData> HudiLogBind(ClientContext &context, TableFunctionBindIn
 }
 
 unique_ptr<GlobalTableFunctionState> HudiLogInit(ClientContext &context, TableFunctionInitInput &input) {
-	return make_uniq<HudiLogState>();
+	auto result = make_uniq<HudiLogState>();
+	result->column_ids = input.column_ids;
+	return std::move(result);
 }
 
 void HudiLogFunction(ClientContext &context, TableFunctionInput &data, DataChunk &output) {
 	auto &bind = data.bind_data->Cast<HudiLogBindData>();
 	auto &state = data.global_state->Cast<HudiLogState>();
+	lock_guard<mutex> guard(state.lock);
 	idx_t count = 0;
-	auto columns = output.ColumnCount();
+	auto &column_ids = state.column_ids;
+	auto value_columns = bind.value_columns;
 	while (state.offset < bind.rows.size() && count < STANDARD_VECTOR_SIZE) {
 		auto &row = bind.rows[state.offset++];
-		for (idx_t c = 0; c + 2 < columns; c++) {
-			output.SetValue(c, count, row.values[c]);
+		for (idx_t c = 0; c < column_ids.size(); c++) {
+			auto col = column_ids[c];
+			if (col < value_columns) {
+				output.SetValue(c, count, row.values[col]);
+			} else if (col == value_columns) {
+				output.SetValue(c, count, Value::BOOLEAN(row.deleted));
+			} else if (col == value_columns + 1) {
+				output.SetValue(c, count, Value::BOOLEAN(row.forced));
+			}
 		}
-		output.SetValue(columns - 2, count, Value::BOOLEAN(row.deleted));
-		output.SetValue(columns - 1, count, Value::BOOLEAN(row.forced));
 		count++;
 	}
 	output.SetCardinality(count);
@@ -477,6 +488,7 @@ void HudiFunctions::RegisterLogFunctions(ExtensionLoader &loader) {
 	                  {LogicalType::LIST(LogicalType::VARCHAR), LogicalType::VARCHAR,
 	                   LogicalType::LIST(LogicalType::VARCHAR), LogicalType::VARCHAR, LogicalType::BOOLEAN},
 	                  HudiLogFunction, HudiLogBind, HudiLogInit);
+	fun.projection_pushdown = true;
 	fun.GetSignature().WithTypedKwargs("options",
 	                                   [](TypedKwargs &options) { options.Add("as_of", LogicalType::VARCHAR); });
 	loader.RegisterFunction(fun);

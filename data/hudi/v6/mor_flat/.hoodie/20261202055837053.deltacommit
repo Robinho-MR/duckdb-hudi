@@ -1,0 +1,73 @@
+{
+  "partitionToWriteStats" : {
+    "" : [ {
+      "fileId" : "a6317ac1-ba53-4f84-a07e-be3b579e1950-0",
+      "path" : ".a6317ac1-ba53-4f84-a07e-be3b579e1950-0_20261202055835855.log.1_0-356-388",
+      "cdcStats" : null,
+      "prevCommit" : "20261202055835855",
+      "numWrites" : 3,
+      "numDeletes" : 0,
+      "numUpdateWrites" : 3,
+      "numInserts" : 0,
+      "totalWriteBytes" : 1185,
+      "totalWriteErrors" : 0,
+      "tempPath" : null,
+      "partitionPath" : "",
+      "totalLogRecords" : 0,
+      "totalLogFilesCompacted" : 0,
+      "totalLogSizeCompacted" : 0,
+      "totalUpdatedRecordsCompacted" : 0,
+      "totalLogBlocks" : 0,
+      "totalCorruptLogBlock" : 0,
+      "totalRollbackBlocks" : 0,
+      "fileSizeInBytes" : 1185,
+      "minEventTime" : null,
+      "maxEventTime" : null,
+      "runtimeStats" : {
+        "totalScanTime" : 0,
+        "totalUpsertTime" : 70,
+        "totalCreateTime" : 0
+      },
+      "logVersion" : 1,
+      "logOffset" : 0,
+      "baseFile" : "a6317ac1-ba53-4f84-a07e-be3b579e1950-0_0-328-360_20261202055835855.parquet",
+      "logFiles" : [ ".a6317ac1-ba53-4f84-a07e-be3b579e1950-0_20261202055835855.log.1_0-356-388" ],
+      "recordsStats" : {
+        "val" : null
+      }
+    }, {
+      "fileId" : "d571c479-ef0d-4266-a597-b5337f2d8b02-0",
+      "path" : "d571c479-ef0d-4266-a597-b5337f2d8b02-0_1-356-389_20261202055837053.parquet",
+      "cdcStats" : null,
+      "prevCommit" : "null",
+      "numWrites" : 1,
+      "numDeletes" : 0,
+      "numUpdateWrites" : 0,
+      "numInserts" : 1,
+      "totalWriteBytes" : 4527,
+      "totalWriteErrors" : 0,
+      "tempPath" : null,
+      "partitionPath" : "",
+      "totalLogRecords" : 0,
+      "totalLogFilesCompacted" : 0,
+      "totalLogSizeCompacted" : 0,
+      "totalUpdatedRecordsCompacted" : 0,
+      "totalLogBlocks" : 0,
+      "totalCorruptLogBlock" : 0,
+      "totalRollbackBlocks" : 0,
+      "fileSizeInBytes" : 4527,
+      "minEventTime" : null,
+      "maxEventTime" : null,
+      "runtimeStats" : {
+        "totalScanTime" : 0,
+        "totalUpsertTime" : 0,
+        "totalCreateTime" : 71
+      }
+    } ]
+  },
+  "compacted" : false,
+  "extraMetadata" : {
+    "schema" : "{\"type\":\"record\",\"name\":\"mor_flat_record\",\"namespace\":\"hoodie.mor_flat\",\"fields\":[{\"name\":\"id\",\"type\":[\"null\",\"int\"],\"default\":null},{\"name\":\"name\",\"type\":[\"null\",\"string\"],\"default\":null},{\"name\":\"val\",\"type\":[\"null\",\"double\"],\"default\":null},{\"name\":\"ts\",\"type\":[\"null\",\"long\"],\"default\":null},{\"name\":\"region\",\"type\":[\"null\",\"string\"],\"default\":null}]}"
+  },
+  "operationType" : "UPSERT"
+}

@@ -1,0 +1,81 @@
+{
+  "partitionToWriteStats" : {
+    "eu" : [ {
+      "fileId" : "a77d6a92-88a7-40e8-9e0c-222cb06fc954-0",
+      "path" : "eu/.a77d6a92-88a7-40e8-9e0c-222cb06fc954-0_20261202055832356.log.2_0-285-310",
+      "cdcStats" : null,
+      "prevCommit" : "20261202055832356",
+      "numWrites" : 0,
+      "numDeletes" : 1,
+      "numUpdateWrites" : 0,
+      "numInserts" : 0,
+      "totalWriteBytes" : 854,
+      "totalWriteErrors" : 0,
+      "tempPath" : null,
+      "partitionPath" : "eu",
+      "totalLogRecords" : 0,
+      "totalLogFilesCompacted" : 0,
+      "totalLogSizeCompacted" : 0,
+      "totalUpdatedRecordsCompacted" : 0,
+      "totalLogBlocks" : 0,
+      "totalCorruptLogBlock" : 0,
+      "totalRollbackBlocks" : 0,
+      "fileSizeInBytes" : 854,
+      "minEventTime" : null,
+      "maxEventTime" : null,
+      "runtimeStats" : {
+        "totalScanTime" : 0,
+        "totalUpsertTime" : 73,
+        "totalCreateTime" : 0
+      },
+      "logVersion" : 2,
+      "logOffset" : 0,
+      "baseFile" : "a77d6a92-88a7-40e8-9e0c-222cb06fc954-0_0-225-242_20261202055832356.parquet",
+      "logFiles" : [ ".a77d6a92-88a7-40e8-9e0c-222cb06fc954-0_20261202055832356.log.1_0-253-274", ".a77d6a92-88a7-40e8-9e0c-222cb06fc954-0_20261202055832356.log.2_0-285-310" ],
+      "recordsStats" : {
+        "val" : null
+      }
+    } ],
+    "us" : [ {
+      "fileId" : "9487ac7f-84d4-456e-9d72-94afae1ed196-0",
+      "path" : "us/.9487ac7f-84d4-456e-9d72-94afae1ed196-0_20261202055832356.log.2_1-285-311",
+      "cdcStats" : null,
+      "prevCommit" : "20261202055832356",
+      "numWrites" : 0,
+      "numDeletes" : 1,
+      "numUpdateWrites" : 0,
+      "numInserts" : 0,
+      "totalWriteBytes" : 854,
+      "totalWriteErrors" : 0,
+      "tempPath" : null,
+      "partitionPath" : "us",
+      "totalLogRecords" : 0,
+      "totalLogFilesCompacted" : 0,
+      "totalLogSizeCompacted" : 0,
+      "totalUpdatedRecordsCompacted" : 0,
+      "totalLogBlocks" : 0,
+      "totalCorruptLogBlock" : 0,
+      "totalRollbackBlocks" : 0,
+      "fileSizeInBytes" : 854,
+      "minEventTime" : null,
+      "maxEventTime" : null,
+      "runtimeStats" : {
+        "totalScanTime" : 0,
+        "totalUpsertTime" : 73,
+        "totalCreateTime" : 0
+      },
+      "logVersion" : 2,
+      "logOffset" : 0,
+      "baseFile" : "9487ac7f-84d4-456e-9d72-94afae1ed196-0_1-225-243_20261202055832356.parquet",
+      "logFiles" : [ ".9487ac7f-84d4-456e-9d72-94afae1ed196-0_20261202055832356.log.1_1-253-275", ".9487ac7f-84d4-456e-9d72-94afae1ed196-0_20261202055832356.log.2_1-285-311" ],
+      "recordsStats" : {
+        "val" : null
+      }
+    } ]
+  },
+  "compacted" : false,
+  "extraMetadata" : {
+    "schema" : "{\"type\":\"record\",\"name\":\"mor_part_record\",\"namespace\":\"hoodie.mor_part\",\"fields\":[{\"name\":\"id\",\"type\":[\"null\",\"int\"],\"default\":null},{\"name\":\"name\",\"type\":[\"null\",\"string\"],\"default\":null},{\"name\":\"val\",\"type\":[\"null\",\"double\"],\"default\":null},{\"name\":\"ts\",\"type\":[\"null\",\"long\"],\"default\":null},{\"name\":\"region\",\"type\":[\"null\",\"string\"],\"default\":null}]}"
+  },
+  "operationType" : "DELETE"
+}

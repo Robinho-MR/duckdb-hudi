@@ -44,6 +44,9 @@ static string QuoteString(const string &s) {
 }
 
 static unique_ptr<TableRef> ParseSelect(ClientContext &context, const string &query) {
+	if (std::getenv("HUDI_DEBUG_SQL")) {
+		fprintf(stderr, "%s\n", query.c_str());
+	}
 	Parser parser(context);
 	parser.ParseQuery(query);
 	if (parser.statements.size() != 1 || parser.statements[0]->type != StatementType::SELECT_STATEMENT) {
@@ -61,26 +64,11 @@ static string QuoteIdent(const string &s) {
 static string BuildMergeQuery(ClientContext &context, HudiTable &table, const string &as_of, const string &base_files,
                               const string &log_files) {
 	auto &config = table.Config();
-	auto schema_json = table.LatestSchema(context, as_of);
+	auto schema_json = table.LatestFullSchema(context, as_of);
 	if (schema_json.empty()) {
 		throw InvalidInputException("hudi_scan: cannot determine the table schema from the commit metadata");
 	}
 	auto schema = AvroSchema::Parse(schema_json);
-	if (!schema->fields.empty() && schema->fields[0].name != "_hoodie_commit_time") {
-		// the commit metadata records the schema without the meta fields
-		static const char *META_FIELDS = "{\"name\":\"_hoodie_commit_time\",\"type\":[\"null\",\"string\"]},"
-		                                 "{\"name\":\"_hoodie_commit_seqno\",\"type\":[\"null\",\"string\"]},"
-		                                 "{\"name\":\"_hoodie_record_key\",\"type\":[\"null\",\"string\"]},"
-		                                 "{\"name\":\"_hoodie_partition_path\",\"type\":[\"null\",\"string\"]},"
-		                                 "{\"name\":\"_hoodie_file_name\",\"type\":[\"null\",\"string\"]},";
-		auto pos = schema_json.find("\"fields\"");
-		pos = pos == string::npos ? pos : schema_json.find('[', pos);
-		if (pos == string::npos) {
-			throw InvalidInputException("hudi_scan: unexpected table schema");
-		}
-		schema_json.insert(pos + 1, META_FIELDS);
-		schema = AvroSchema::Parse(schema_json);
-	}
 	string ordering_field = config.Get("hoodie.table.precombine.field", config.Get("hoodie.table.ordering.fields"));
 	auto comma = ordering_field.find(',');
 	if (comma != string::npos) {
@@ -95,16 +83,17 @@ static string BuildMergeQuery(ClientContext &context, HudiTable &table, const st
 	for (auto &instant : table.CompletedDataInstants(as_of)) {
 		valid_list += (valid_list.empty() ? "" : ", ") + QuoteString(instant.time);
 	}
-	string base_query;
+	// columns added after the base file was written are filled with NULLs
+	string schema_cols;
+	for (auto &f : schema->fields) {
+		schema_cols += (schema_cols.empty() ? "" : ", ") + string("NULL::") + f.schema->ToLogicalType().ToString() +
+		               " AS " + QuoteIdent(f.name);
+	}
+	string schema_query = "SELECT " + schema_cols + " WHERE false";
+	string base_query = schema_query;
 	if (!base_files.empty()) {
-		base_query = "SELECT * FROM read_parquet([" + base_files + "], union_by_name=true)";
-	} else {
-		string cols;
-		for (auto &f : schema->fields) {
-			cols += (cols.empty() ? "" : ", ") + string("NULL::") + f.schema->ToLogicalType().ToString() + " AS " +
-			        QuoteIdent(f.name);
-		}
-		base_query = "SELECT " + cols + " WHERE false";
+		base_query = "SELECT * FROM read_parquet([" + base_files + "], union_by_name=true) UNION ALL BY NAME " +
+		             schema_query;
 	}
 	string log_query = "SELECT * FROM hudi_log_records([" + log_files + "], " + QuoteString(schema_json) + ", [" +
 	                   valid_list + "]::VARCHAR[], " +
@@ -133,6 +122,46 @@ static string BuildMergeQuery(ClientContext &context, HudiTable &table, const st
 	       "l._hoodie_partition_path) WHERE NOT coalesce(use_log AND l_deleted, false)";
 }
 
+//! Partition columns that were not written to the data files are derived from the partition path
+static string AddPartitionColumns(ClientContext &context, HudiTable &table, const string &as_of, const string &query) {
+	auto &config = table.Config();
+	auto fields = config.PartitionFields();
+	if (fields.empty()) {
+		return query;
+	}
+	AvroSchemaPtr schema;
+	auto schema_json = table.LatestSchema(context, as_of);
+	if (!schema_json.empty()) {
+		schema = AvroSchema::Parse(schema_json);
+	}
+	bool hive_style = StringUtil::CIEquals(config.Get("hoodie.datasource.write.hive_style_partitioning", "false"), "true");
+	string cols;
+	string added;
+	for (idx_t i = 0; i < fields.size(); i++) {
+		LogicalType type = LogicalType::VARCHAR;
+		bool in_schema = false;
+		if (schema) {
+			for (auto &f : schema->fields) {
+				if (f.name == fields[i]) {
+					type = f.schema->ToLogicalType();
+					in_schema = true;
+				}
+			}
+		}
+		string part = "string_split(_hoodie_partition_path, '/')[" + std::to_string(i + 1) + "]";
+		if (hive_style || fields.size() > 1) {
+			// strip an optional "field=" prefix
+			part = "regexp_replace(" + part + ", '^[^=]*=', '')";
+		}
+		part = "CASE WHEN " + part + " = '__HIVE_DEFAULT_PARTITION__' THEN NULL ELSE " + part + " END";
+		auto expression = string("TRY_CAST(") + part + " AS " + type.ToString() + ") AS " + QuoteIdent(fields[i]);
+		auto &target = in_schema ? cols : added;
+		target += (target.empty() ? "" : ", ") + expression;
+	}
+	return "SELECT *" + (cols.empty() ? string() : " REPLACE (" + cols + ")") + (added.empty() ? string() : ", " + added) +
+	       " FROM (" + query + ")";
+}
+
 static unique_ptr<TableRef> HudiScanBindReplace(ClientContext &context, TableFunctionBindInput &input) {
 	if (input.inputs[0].IsNull()) {
 		throw BinderException("hudi_scan: path cannot be NULL");
@@ -140,6 +169,7 @@ static unique_ptr<TableRef> HudiScanBindReplace(ClientContext &context, TableFun
 	auto path = input.inputs[0].ToString();
 	string query_type = "snapshot";
 	string as_of;
+	string begin_instant;
 	for (auto &entry : input.named_parameters) {
 		auto name = StringUtil::Lower(entry.first.GetIdentifierName());
 		if (entry.second.IsNull()) {
@@ -147,45 +177,62 @@ static unique_ptr<TableRef> HudiScanBindReplace(ClientContext &context, TableFun
 		}
 		if (name == "query_type") {
 			query_type = StringUtil::Lower(entry.second.ToString());
-		} else if (name == "as_of") {
+		} else if (name == "as_of" || name == "end_instant") {
 			as_of = HudiNormalizeInstant(entry.second.ToString(), true);
+		} else if (name == "begin_instant") {
+			begin_instant = HudiNormalizeInstant(entry.second.ToString(), false);
 		}
 	}
-	if (query_type != "snapshot" && query_type != "read_optimized") {
-		throw BinderException("hudi_scan: unknown query_type '%s' (expected snapshot or read_optimized)", query_type);
+	if (query_type != "snapshot" && query_type != "read_optimized" && query_type != "incremental") {
+		throw BinderException(
+		    "hudi_scan: unknown query_type '%s' (expected snapshot, read_optimized or incremental)", query_type);
+	}
+	if (query_type == "incremental") {
+		if (begin_instant.empty()) {
+			throw BinderException("hudi_scan: incremental queries require begin_instant");
+		}
+	} else if (!begin_instant.empty()) {
+		throw BinderException("hudi_scan: begin_instant requires query_type := 'incremental'");
 	}
 	HudiTable table(context, path);
-	auto slices = table.GetFileSlices(context, as_of);
 	auto &config = table.Config();
-	bool merge_on_read = config.IsMergeOnRead() && query_type == "snapshot";
-	string plain_files;
+	bool merge_on_read = config.IsMergeOnRead() && query_type != "read_optimized";
+
+	auto scan_options = ", query_type := " + QuoteString(query_type == "incremental" ? "snapshot" : query_type) +
+	                    (as_of.empty() ? "" : ", as_of := " + QuoteString(as_of)) +
+	                    (begin_instant.empty() ? "" : ", begin_instant := " + QuoteString(begin_instant));
 	string merge_base_files;
 	string merge_log_files;
-	for (auto &slice : slices) {
-		if (merge_on_read && !slice.logs.empty()) {
+	if (merge_on_read) {
+		for (auto &slice : table.GetFileSlices(context, as_of)) {
+			if (slice.logs.empty()) {
+				continue;
+			}
 			if (!slice.base_path.empty()) {
 				merge_base_files += (merge_base_files.empty() ? "" : ", ") + QuoteString(slice.base_path);
 			}
 			for (auto &log : slice.logs) {
+				if (!begin_instant.empty() && log.instant <= begin_instant && slice.base_instant <= begin_instant) {
+					continue;
+				}
 				merge_log_files += (merge_log_files.empty() ? "" : ", ") + QuoteString(log.path);
 			}
-			continue;
 		}
-		if (slice.base_path.empty()) {
-			continue;
+	}
+	string query = "SELECT * FROM hudi_parquet_scan(" + QuoteString(path) + scan_options +
+	               (merge_on_read ? ", skip_log_slices := true" : "") + ")";
+	if (!merge_log_files.empty()) {
+		auto merged = BuildMergeQuery(context, table, as_of, merge_base_files, merge_log_files);
+		query = "SELECT * FROM (" + merged + ") UNION ALL BY NAME " + query;
+	}
+	if (StringUtil::CIEquals(config.Get("hoodie.datasource.write.drop.partition.columns", "false"), "true")) {
+		query = AddPartitionColumns(context, table, as_of, query);
+	}
+	if (query_type == "incremental") {
+		query = "SELECT * FROM (" + query + ") WHERE _hoodie_commit_time > " + QuoteString(begin_instant);
+		if (!as_of.empty()) {
+			query += " AND _hoodie_commit_time <= " + QuoteString(as_of);
 		}
-		plain_files += (plain_files.empty() ? "" : ", ") + QuoteString(slice.base_path);
-	}
-	if (plain_files.empty() && merge_log_files.empty()) {
-		throw InvalidInputException("hudi_scan: table '%s' has no readable data files", path);
-	}
-	string plain_query = "SELECT * FROM read_parquet([" + plain_files + "], union_by_name=true)";
-	if (merge_log_files.empty()) {
-		return ParseSelect(context, plain_query);
-	}
-	auto query = BuildMergeQuery(context, table, as_of, merge_base_files, merge_log_files);
-	if (!plain_files.empty()) {
-		query = "SELECT * FROM (" + query + ") UNION ALL BY NAME " + plain_query;
 	}
 	return ParseSelect(context, query);
 }
@@ -194,7 +241,10 @@ TableFunction HudiFunctions::GetScanFunction() {
 	TableFunction fun("hudi_scan", {LogicalType::VARCHAR}, nullptr, nullptr);
 	fun.bind_replace = HudiScanBindReplace;
 	fun.GetSignature().WithTypedKwargs("options", [](TypedKwargs &options) {
-		options.Add("query_type", LogicalType::VARCHAR).Add("as_of", LogicalType::ANY);
+		options.Add("query_type", LogicalType::VARCHAR)
+		    .Add("as_of", LogicalType::ANY)
+		    .Add("begin_instant", LogicalType::ANY)
+		    .Add("end_instant", LogicalType::ANY);
 	});
 	return fun;
 }
@@ -203,6 +253,7 @@ void HudiFunctions::Register(ExtensionLoader &loader) {
 	loader.RegisterFunction(GetScanFunction());
 	RegisterMetadataFunctions(loader);
 	RegisterLogFunctions(loader);
+	RegisterParquetScan(loader);
 }
 
 } // namespace duckdb
