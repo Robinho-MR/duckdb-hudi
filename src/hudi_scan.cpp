@@ -325,6 +325,7 @@ void HudiFunctions::Register(ExtensionLoader &loader) {
 	RegisterMetadataFunctions(loader);
 	RegisterLogFunctions(loader);
 	RegisterParquetScan(loader);
+	RegisterStorage(loader);
 }
 
 } // namespace duckdb

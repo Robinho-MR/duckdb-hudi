@@ -1,0 +1,33 @@
+# name: test/sql/hudi_attach.test
+# description: ATTACH a directory of Hudi tables
+# group: [hudi]
+
+require parquet
+
+require hudi
+
+statement ok
+ATTACH 'data/hudi/v8' AS h (TYPE hudi)
+
+query I
+SELECT count(*) FROM h.cow_part
+----
+9
+
+query I
+SELECT count(*) FROM h.mor_part WHERE region = 'eu'
+----
+5
+
+query I
+SELECT count(*) FROM duckdb_views() WHERE database_name = 'h' AND view_name = 'mor_flat'
+----
+1
+
+statement ok
+ATTACH 'data/hudi/v8/cow_flat' AS single (TYPE hudi)
+
+query I
+SELECT count(*) FROM single.cow_flat
+----
+9

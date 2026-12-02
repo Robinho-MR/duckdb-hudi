@@ -14,6 +14,14 @@ SELECT * FROM hudi_file_slices('path/to/hudi_table');
 SELECT * FROM hudi_table_info('path/to/hudi_table');
 ```
 
+## Attaching a directory of tables
+
+```sql
+ATTACH 'path/to/warehouse' AS h (TYPE hudi);   -- warehouse/<table>/ and warehouse/<schema>/<table>/
+SELECT * FROM h.my_table;
+SELECT * FROM h.my_schema.other_table;
+```
+
 ## Features
 
 - Snapshot, read-optimized and incremental queries, time travel (`as_of`)
