@@ -1,6 +1,6 @@
 import sys, shutil, os
 from pyspark.sql import SparkSession
-jar = sys.argv[1]; out = sys.argv[2]; ver = sys.argv[3] if len(sys.argv) > 3 else None
+jar = sys.argv[1]; out = sys.argv[2]; ver = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] != "-" else None
 spark = (SparkSession.builder.master("local[2]").config("spark.jars", jar)
   .config("spark.serializer","org.apache.spark.serializer.KryoSerializer")
   .config("spark.sql.extensions","org.apache.spark.sql.hudi.HoodieSparkSessionExtension")
@@ -11,7 +11,7 @@ def write(df, path, name, ttype, mode, part=None, extra=None):
     o = {"hoodie.table.name": name, "hoodie.datasource.write.recordkey.field": "id",
          "hoodie.datasource.write.precombine.field": "ts", "hoodie.datasource.write.table.type": ttype,
          "hoodie.upsert.shuffle.parallelism":"2","hoodie.insert.shuffle.parallelism":"2",
-         "hoodie.compact.inline":"false","hoodie.metadata.enable":"true","hoodie.parquet.small.file.limit":"0"}
+         "hoodie.compact.inline":"false","hoodie.metadata.enable":"true","hoodie.index.bloom.num_entries":"100","hoodie.bloom.index.filter.dynamic.max.entries":"100","hoodie.parquet.small.file.limit":"0"}
     if ver: o["hoodie.write.table.version"] = ver
     if part: o["hoodie.datasource.write.partitionpath.field"] = part
     else: o["hoodie.datasource.write.keygenerator.class"]="org.apache.hudi.keygen.NonpartitionedKeyGenerator"
