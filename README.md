@@ -22,6 +22,26 @@ SELECT * FROM h.my_table;
 SELECT * FROM h.my_schema.other_table;
 ```
 
+### Polaris catalog
+
+```sql
+ATTACH 'my_warehouse' AS p (TYPE hudi, CATALOG_TYPE 'polaris', ENDPOINT 'https://polaris.example.com',
+                            CLIENT_ID '...', CLIENT_SECRET '...');   -- or TOKEN '...'
+SELECT * FROM p.my_namespace.my_table;
+```
+
+Tables registered as Polaris *generic tables* with format `hudi` are listed and resolved to their `base-location`.
+Options: `ENDPOINT`, `TOKEN`, `CLIENT_ID`/`CLIENT_SECRET`, `OAUTH2_SERVER_URI`, `OAUTH2_SCOPE`, `POLARIS_REALM`.
+`scripts/mock_polaris.py` is a small mock server used by `test/sql/hudi_polaris.test` (set `HUDI_POLARIS_ENDPOINT`).
+
+### Pluggable catalogs
+
+Catalogs are separated from the table format: a catalog implements `TableCatalog` (`src/include/catalog/table_catalog.hpp`:
+list namespaces, list tables, resolve a table to a location and a format) and is registered by name with
+`TableCatalogRegistry::RegisterCatalog`. Formats are registered with `RegisterFormat(format, scan_function)`. The ATTACH
+glue (`hudi_storage.cpp`) only turns catalog tables into views over the scan function of their format, so catalogs and
+formats can move into separate extensions.
+
 ## Features
 
 - Snapshot, read-optimized and incremental queries, time travel (`as_of`)

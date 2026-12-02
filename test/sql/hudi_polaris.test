@@ -1,0 +1,34 @@
+# name: test/sql/hudi_polaris.test
+# description: ATTACH a Polaris catalog (generic tables); needs scripts/mock_polaris.py running
+# group: [hudi]
+
+require parquet
+
+require hudi
+
+require httpfs
+
+require-env HUDI_POLARIS_ENDPOINT
+
+statement ok
+ATTACH 'wh' AS p (TYPE hudi, CATALOG_TYPE 'polaris', ENDPOINT '${HUDI_POLARIS_ENDPOINT}', CLIENT_ID 'client', CLIENT_SECRET 'secret')
+
+query I
+SELECT count(*) FROM p.ns1.cow_part
+----
+9
+
+query I
+SELECT count(*) FROM p.ns1.mor_part WHERE region = 'eu'
+----
+5
+
+statement error
+ATTACH 'wh' AS bad (TYPE hudi, CATALOG_TYPE 'polaris', ENDPOINT '${HUDI_POLARIS_ENDPOINT}', TOKEN 'wrong')
+----
+401
+
+statement error
+ATTACH 'wh' AS bad (TYPE hudi, CATALOG_TYPE 'nope')
+----
+Unknown catalog_type

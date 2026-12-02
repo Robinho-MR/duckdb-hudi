@@ -5,3 +5,9 @@ duckdb_extension_load(hudi
     LOAD_TESTS
 )
 duckdb_extension_statically_link(parquet hudi)
+
+# Remote catalogs and remote storage go through httpfs
+if (NOT EMSCRIPTEN)
+  include("${EXTENSION_CONFIG_BASE_DIR}/httpfs.cmake")
+  duckdb_extension_statically_link(httpfs)
+endif()
