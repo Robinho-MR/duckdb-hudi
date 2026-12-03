@@ -1,6 +1,8 @@
 #include "catalog/table_catalog.hpp"
 
+#include <chrono>
 #include "duckdb/common/types/blob.hpp"
+#include "duckdb/common/mutex.hpp"
 #include "duckdb/common/json_document.hpp"
 #include "duckdb/common/string_util.hpp"
 #include "duckdb/main/config.hpp"
@@ -60,8 +62,11 @@ public:
 				if (scope_entry != options.end()) {
 					scope = scope_entry->second.ToString();
 				}
-				bearer_token = FetchToken(context, token_uri, client_id->second.ToString(),
-				                          client_secret->second.ToString(), scope);
+				token_uri_ = token_uri;
+				client_id_ = client_id->second.ToString();
+				client_secret_ = client_secret->second.ToString();
+				scope_ = scope;
+				RefreshToken(context);
 			}
 		}
 		auto realm = options.find("polaris_realm");
@@ -150,7 +155,30 @@ private:
 		       UrlEncode(StringUtil::Replace(ns, ".", "\x1F")) + "/generic-tables";
 	}
 
+	void RefreshToken(ClientContext &context) {
+		int64_t expires_in = 0;
+		bearer_token = FetchToken(context, token_uri_, client_id_, client_secret_, scope_, expires_in);
+		// refresh a little early; tokens without an expiry are refreshed after an hour
+		auto lifetime = expires_in > 60 ? expires_in - 30 : (expires_in > 0 ? expires_in / 2 : 3600);
+		token_expiry = std::chrono::steady_clock::now() + std::chrono::seconds(lifetime);
+	}
+
 	unique_ptr<JSONDocument> Get(ClientContext &context, const string &path) {
+		lock_guard<mutex> guard(token_lock);
+		if (!client_id_.empty() && std::chrono::steady_clock::now() >= token_expiry) {
+			RefreshToken(context);
+		}
+		auto result = Request(context, path, false);
+		if (!result) {
+			// the token may have been revoked: fetch a new one and retry once
+			RefreshToken(context);
+			result = Request(context, path, true);
+		}
+		return result;
+	}
+
+	//! Returns nullptr on HTTP 401 when a retry with a new token is possible
+	unique_ptr<JSONDocument> Request(ClientContext &context, const string &path, bool final_attempt) {
 		HTTPHeaders headers(*context.db);
 		headers.Insert("Accept", "application/json");
 		if (!bearer_token.empty()) {
@@ -164,6 +192,9 @@ private:
 		auto session = db.config.GetHTTPTransportManager().CreateSession(context, url);
 		GetRequestInfo request(url, headers, session.Parameters(), nullptr, nullptr);
 		auto response = session.Request(request);
+		if (response->status == HTTPStatusCode::Unauthorized_401 && !client_id_.empty() && !final_attempt) {
+			return nullptr;
+		}
 		if (response->status < HTTPStatusCode::OK_200 || response->status >= HTTPStatusCode::MultipleChoices_300) {
 			throw HTTPException(StringUtil::Format("Polaris request %s failed with HTTP %d: %s", url,
 			                                       static_cast<int>(response->status), response->body));
@@ -172,7 +203,7 @@ private:
 	}
 
 	static string FetchToken(ClientContext &context, const string &uri, const string &client_id,
-	                         const string &client_secret, const string &scope) {
+	                         const string &client_secret, const string &scope, int64_t &expires_in) {
 		HTTPHeaders headers(*context.db);
 		headers.Insert("Content-Type", "application/x-www-form-urlencoded");
 		auto credentials = client_id + ":" + client_secret;
@@ -194,6 +225,8 @@ private:
 		if (!token.IsValid() || !token.IsString()) {
 			throw InvalidConfigurationException("OAuth2 token response from %s has no access_token", uri);
 		}
+		auto expiry = doc->GetRoot().GetMember("expires_in");
+		expires_in = expiry.IsValid() && expiry.IsInteger() ? expiry.GetSignedInteger() : 0;
 		return token.GetString();
 	}
 
@@ -202,6 +235,12 @@ private:
 	string endpoint;
 	string prefix;
 	string bearer_token;
+	mutex token_lock;
+	string token_uri_;
+	string client_id_;
+	string client_secret_;
+	string scope_;
+	std::chrono::steady_clock::time_point token_expiry;
 	vector<pair<string, string>> extra_headers;
 };
 
